@@ -29,7 +29,7 @@ CONCURRENCY_TEST_BASE ?= http://127.0.0.1:$(API_PORT)
 # Host-side Prisma / seed (Postgres exposed on localhost)
 DATABASE_URL_HOST ?= postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@127.0.0.1:$(POSTGRES_PORT)/$(POSTGRES_DB)
 
-.PHONY: help backend-build backend-up agent-build agent-up frontend-build frontend-up bootstrap concurrency-test
+.PHONY: help backend-build backend-up agent-build agent-up frontend-build frontend-up bootstrap concurrency-test concurrency-db
 
 help:
 	@echo "Targets:"
@@ -40,7 +40,8 @@ help:
 	@echo "  frontend-build  - Build the frontend Docker image"
 	@echo "  frontend-up     - Start backend deps + frontend container"
 	@echo "  bootstrap       - Prisma generate, migrate, seed (needs Postgres reachable on localhost)"
-	@echo "  concurrency-test - Fire concurrent POSTs (see scripts/concurrency-test.mjs)"
+	@echo "  concurrency-test - Load test (scripts/concurrency-test.mjs; MODE=transactions|score|database)"
+	@echo "  concurrency-db   - Same as MODE=database: concurrent Prisma INSERTs (uses DATABASE_URL)"
 
 # ─── Backend (Docker) ───────────────────────────────────────────────────────────
 
@@ -77,11 +78,20 @@ bootstrap:
 # ─── Concurrency / load (requires Node 18+; optional agent with MODE=score + AGENT_URL) ──
 
 concurrency-test:
-	@echo "→ concurrency-test: NODE scripts/concurrency-test.mjs"
+	@echo "→ concurrency-test MODE=$(MODE)"
 	@BASE_URL="$(CONCURRENCY_TEST_BASE)" \
 		CONCURRENCY="$(CONCURRENCY)" \
 		TOTAL="$(TOTAL)" \
 		MODE="$(MODE)" \
 		AGENT_URL="$(AGENT_URL)" \
 		REQUEST_TIMEOUT_MS="$(REQUEST_TIMEOUT_MS)" \
+		DATABASE_URL="$${DATABASE_URL:-$(DATABASE_URL_HOST)}" \
+		node scripts/concurrency-test.mjs
+
+concurrency-db:
+	@echo "→ concurrent DB writes (Prisma); DATABASE_URL defaults to DATABASE_URL_HOST"
+	@CONCURRENCY="$(CONCURRENCY)" \
+		TOTAL="$(TOTAL)" \
+		MODE=database \
+		DATABASE_URL="$${DATABASE_URL:-$(DATABASE_URL_HOST)}" \
 		node scripts/concurrency-test.mjs

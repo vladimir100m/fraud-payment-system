@@ -1,27 +1,25 @@
 #!/usr/bin/env node
 /**
- * Concurrent HTTP load against ZephyrTravel services.
+ * Concurrent load tests for ZephyrTravel.
  *
  * Modes:
- *   transactions — POST /api/v1/transactions on the Node gateway (full pipeline).
- *   score        — POST /score on the Python agent only (lighter).
- *
- * Each request uses a unique email + IP so Redis velocity windows do not collapse the run.
+ *   transactions — POST /api/v1/transactions (full pipeline + persists rows).
+ *   score        — POST /score on the Python agent only (not DB unless you use transactions).
+ *   database     — concurrent Prisma INSERTs into PostgreSQL (no HTTP/agent).
  *
  * Usage:
  *   node scripts/concurrency-test.mjs
- *   BASE_URL=http://127.0.0.1:4000 CONCURRENCY=50 TOTAL=500 MODE=transactions node scripts/concurrency-test.mjs
- *
- * Env:
- *   BASE_URL           Node API origin (default http://127.0.0.1:3000)
- *   AGENT_URL          Agent origin when MODE=score (default http://127.0.0.1:8000)
- *   CONCURRENCY        Max in-flight requests (default 25)
- *   TOTAL              Total requests to complete (default 200)
- *   MODE               transactions | score (default transactions)
- *   REQUEST_TIMEOUT_MS Per-request AbortSignal timeout (default 180000) — LLM scoring can be slow.
+ *   MODE=database DATABASE_URL=postgresql://... node scripts/concurrency-test.mjs
  */
 
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { performance } from "node:perf_hooks";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.join(__dirname, "..");
+const backendDir = path.join(repoRoot, "backend");
 
 const BASE_URL = (process.env.BASE_URL ?? "http://127.0.0.1:3000").replace(
   /\/+$/,
@@ -69,6 +67,7 @@ function buildTransactionBody(index) {
 function buildScoreBody(index) {
   const txn = buildTransactionBody(index);
   return {
+    user_id: `load-${RUN_ID}`,
     transaction_id: `bench-${RUN_ID}-${index}`,
     ...txn,
     ip_country: "US",
@@ -79,6 +78,38 @@ function buildScoreBody(index) {
 
 function logLine(...args) {
   console.log(...args);
+}
+
+/**
+ * Postgres concurrent writes via backend Prisma script (requires DATABASE_URL).
+ */
+function runDatabaseWrites() {
+  return new Promise((resolve, reject) => {
+    if (!process.env.DATABASE_URL) {
+      reject(
+        new Error(
+          "MODE=database requires DATABASE_URL (e.g. postgresql://user:pass@127.0.0.1:5432/fraud_db)",
+        ),
+      );
+      return;
+    }
+
+    const child = spawn("npx", ["tsx", "scripts/concurrency-db-writes.ts"], {
+      cwd: backendDir,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        CONCURRENCY: String(CONCURRENCY),
+        TOTAL: String(TOTAL),
+      },
+    });
+
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`concurrency-db-writes exited with code ${code}`));
+    });
+  });
 }
 
 async function oneRequest(index) {
@@ -135,7 +166,9 @@ async function runPool() {
   let progressInterval = null;
 
   const tickProgress = () => {
-    process.stdout.write(`\r  progress: ${finished}/${TOTAL} completed (timeout=${REQUEST_TIMEOUT_MS}ms)   `);
+    process.stdout.write(
+      `\r  progress: ${finished}/${TOTAL} completed (timeout=${REQUEST_TIMEOUT_MS}ms)   `,
+    );
   };
 
   const worker = async () => {
@@ -180,6 +213,9 @@ async function runPool() {
   logLine("════════════════ Concurrency test (done) ═══════════════");
   logLine(`  MODE         ${MODE}`);
   logLine(`  Target       ${MODE === "score" ? AGENT_URL : BASE_URL}`);
+  logLine(
+    `  Note         API mode persists each row to Postgres when successful.`,
+  );
   logLine(`  CONCURRENCY  ${CONCURRENCY}`);
   logLine(`  TOTAL        ${TOTAL}`);
   logLine(`  wall-clock   ${(wallMs / 1000).toFixed(2)} s`);
@@ -208,22 +244,42 @@ async function runPool() {
   }
 }
 
-if (!["transactions", "score"].includes(MODE)) {
-  console.error(`MODE must be "transactions" or "score" (got "${MODE}")`);
+const HTTP_MODES = new Set(["transactions", "score"]);
+const DB_MODES = new Set(["database", "db"]);
+
+if (!HTTP_MODES.has(MODE) && !DB_MODES.has(MODE)) {
+  console.error(
+    `MODE must be transactions, score, or database (got "${MODE}")`,
+  );
   process.exit(1);
 }
 
-const target = MODE === "score" ? AGENT_URL : BASE_URL;
-logLine("");
-logLine("════════════════ Concurrency test (starting) ════════════");
-logLine(`  MODE              ${MODE}`);
-logLine(`  Target            ${target}`);
-logLine(`  CONCURRENCY       ${CONCURRENCY}`);
-logLine(`  TOTAL requests    ${TOTAL}`);
-logLine(`  Per-request TO    ${REQUEST_TIMEOUT_MS} ms  (REQUEST_TIMEOUT_MS)`);
-logLine("═══════════════════════════════════════════════════════════");
+(async function run() {
+  if (DB_MODES.has(MODE)) {
+    logLine("");
+    logLine(
+      "════════════════ Concurrency test (DB writes via Prisma) ═══",
+    );
+    logLine(`  DATABASE_URL   ${process.env.DATABASE_URL ? "(set)" : "MISSING"}`);
+    logLine(`  CONCURRENCY    ${CONCURRENCY}`);
+    logLine(`  TOTAL inserts  ${TOTAL}`);
+    logLine("═══════════════════════════════════════════════════════════\n");
+    await runDatabaseWrites();
+    return;
+  }
 
-runPool().catch((e) => {
-  console.error(e);
+  const target = MODE === "score" ? AGENT_URL : BASE_URL;
+  logLine("");
+  logLine("════════════════ Concurrency test (HTTP) ══════════════════");
+  logLine(`  MODE              ${MODE}`);
+  logLine(`  Target            ${target}`);
+  logLine(`  CONCURRENCY       ${CONCURRENCY}`);
+  logLine(`  TOTAL requests    ${TOTAL}`);
+  logLine(`  Per-request TO    ${REQUEST_TIMEOUT_MS} ms  (REQUEST_TIMEOUT_MS)`);
+  logLine("═══════════════════════════════════════════════════════════");
+
+  await runPool();
+})().catch((e) => {
+  console.error(e instanceof Error ? e.message : e);
   process.exit(1);
 });

@@ -1,33 +1,44 @@
 """
 LangGraph state machine for ZephyrTravel fraud detection.
 
-Graph topology (linear pipeline):
-    START → enrich_context → evaluate_rules → score_transaction → END
+Graph topology:
+    START → enrich_context → evaluate_rules → score_transaction
+        → (if medium risk / review) manual_review [human-in-the-loop] → END
+        → (else) END
 
 Node 1 — enrich_context:
     Queries PostgreSQL in parallel (email history, IP velocity, BIN history).
     All DB calls are MCP-replaceable (see tools.py).
 
 Node 2 — evaluate_rules:
-    Sends transaction + DB context to Gemini 1.5 Pro via LangChain.
+    Sends transaction + DB context to Gemini via LangChain.
     Uses structured output (FraudSignals) to get deterministic signal flags.
-    Evaluates Dubai Fraud Storm criteria and any additional anomalies.
 
 Node 3 — score_transaction:
     Reads signal flags, loads weights from fraud_config.yaml,
-    sums the score, clamps to 0–100, and maps to APPROVE / REVIEW / DECLINE.
+    sums the score, clamps to 0–100, and maps to approve / review / decline.
+
+Node 4 — manual_review (human-in-the-loop):
+    For action == review (score 31–70), interrupts with a checkpointed payload.
+    Resumes via Command(resume=...) from POST /score/resume.
 """
+
+from __future__ import annotations
 
 import json
 import logging
 import os
+import uuid
 from pathlib import Path
 from typing import Optional
 
 import yaml
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import interrupt
 from typing_extensions import TypedDict
 
 from models import DBContext, FraudSignals, TransactionInput
@@ -42,6 +53,15 @@ def _load_config() -> dict:
     """Load fraud_config.yaml. Called per-request so hot-reload works without restart."""
     with open(_CONFIG_PATH) as fh:
         return yaml.safe_load(fh)
+
+
+def make_checkpoint_thread_id(user_id: str, transaction_id: Optional[str] = None) -> str:
+    """
+    LangGraph `thread_id` for SqliteSaver: namespaces checkpoint state per user
+    and per scoring attempt (stable across interrupt/resume).
+    """
+    tid = transaction_id or str(uuid.uuid4())
+    return f"{user_id}:{tid}"
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +176,7 @@ Provide your analysis as a concise but thorough narrative explaining WHICH patte
 
 async def evaluate_rules(state: FraudState) -> FraudState:
     """
-    Use Gemini 1.5 Pro to evaluate the transaction against Dubai Fraud Storm criteria.
+    Use Gemini to evaluate the transaction against Dubai Fraud Storm criteria.
 
     Gemini receives the full transaction + DB context and returns structured
     FraudSignals with boolean flags for each risk signal plus a narrative analysis.
@@ -306,30 +326,84 @@ async def score_transaction(state: FraudState) -> FraudState:
 
 
 # ---------------------------------------------------------------------------
+# Node 4 — Human in the loop (manual review queue, medium risk)
+# ---------------------------------------------------------------------------
+
+
+async def manual_review(state: FraudState) -> FraudState:
+    """
+    Pause the graph with a checkpoint until an analyst resumes via Command(resume=...).
+
+    The interrupt surface is intentionally JSON-serializable for UIs and auditors.
+    """
+    logger.info("Node 4 | manual_review | interrupt — awaiting human decision | score=%s", state["risk_score"])
+
+    resume_payload = interrupt(
+        {
+            "kind": "manual_review_queue",
+            "risk_score": state["risk_score"],
+            "reasons": state["reasons"],
+            "analysis": state["analysis"],
+            "transaction": state["transaction"],
+        }
+    )
+
+    if not isinstance(resume_payload, dict):
+        resume_payload = {"decision": "decline", "notes": str(resume_payload)}
+
+    decision = resume_payload.get("decision", "decline")
+    if decision not in ("approve", "decline"):
+        decision = "decline"
+
+    notes = (resume_payload.get("notes") or "").strip()
+    note_suffix = f" Notes: {notes}" if notes else ""
+
+    return {
+        **state,
+        "action": decision,
+        "analysis": (
+            (state.get("analysis") or "")
+            + f"\n\n[Manual review decision: {decision}.{note_suffix}]"
+        ).strip(),
+    }
+
+
+def route_after_score(state: FraudState) -> str:
+    """Medium-risk band → manual review node; otherwise finish."""
+    if state.get("action") == "review":
+        return "manual_review"
+    return END
+
+
+# ---------------------------------------------------------------------------
 # Graph compilation
 # ---------------------------------------------------------------------------
 
 
-def build_fraud_graph() -> StateGraph:
+def build_fraud_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
     """
-    Compile the LangGraph state machine.
+    Compile the LangGraph state machine with a Sqlite (or other) checkpointer.
 
-    Nodes execute sequentially; each node receives and returns the full
-    FraudState so intermediate results are always visible for debugging.
+    The checkpointer must be supplied so human-in-the-loop interrupts can resume.
     """
     builder = StateGraph(FraudState)
 
     builder.add_node("enrich_context", enrich_context)
     builder.add_node("evaluate_rules", evaluate_rules)
     builder.add_node("score_transaction", score_transaction)
+    builder.add_node("manual_review", manual_review)
 
     builder.add_edge(START, "enrich_context")
     builder.add_edge("enrich_context", "evaluate_rules")
     builder.add_edge("evaluate_rules", "score_transaction")
-    builder.add_edge("score_transaction", END)
+    builder.add_conditional_edges(
+        "score_transaction",
+        route_after_score,
+        {
+            "manual_review": "manual_review",
+            END: END,
+        },
+    )
+    builder.add_edge("manual_review", END)
 
-    return builder.compile()
-
-
-# Module-level compiled graph — imported by main.py
-fraud_graph = build_fraud_graph()
+    return builder.compile(checkpointer=checkpointer)

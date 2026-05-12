@@ -13,6 +13,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # ---- runtime image ----
 FROM deps AS runner
 COPY . .
+RUN mkdir -p /app/data
 
 EXPOSE 8000
 

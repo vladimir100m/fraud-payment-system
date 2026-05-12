@@ -10,7 +10,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "bootstrap": "DATABASE_URL=postgresql://fraud_user:fraud_pass@localhost:5432/fraud_db tsx bootstrap/seed.ts"
+    "bootstrap": "tsx bootstrap/seed.ts",
+    "concurrency-db": "tsx scripts/concurrency-db-writes.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.0.0",

@@ -141,6 +141,15 @@ export class TransactionController {
           message: "Decision is only allowed for REVIEW transactions",
         });
       }
+      if (maybe.statusCode === 502) {
+        return reply.status(502).send({
+          statusCode: 502,
+          error: "Bad Gateway",
+          message:
+            maybe.message ??
+            "Fraud agent could not resume the manual-review checkpoint",
+        });
+      }
       throw err;
     }
   }

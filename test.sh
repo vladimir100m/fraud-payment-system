@@ -89,6 +89,7 @@ get_json_timed "/health"
 # ─── 1. Clean transaction — expected: APPROVE ─────────────────────────────────
 title "1 · Clean transaction  →  expected APPROVE (score 0–30)"
 post_score_timed '{
+    "user_id": "zfs-test-user",
     "transaction_id": "test-clean-001",
     "amount": 850.00,
     "currency": "USD",
@@ -105,6 +106,7 @@ post_score_timed '{
 # ─── 2. Disposable email — expected: REVIEW / DECLINE ────────────────────────
 title "2 · Disposable email  →  expected REVIEW or DECLINE"
 post_score_timed '{
+    "user_id": "zfs-test-user",
     "transaction_id": "test-disposable-002",
     "amount": 1200.00,
     "currency": "USD",
@@ -120,6 +122,7 @@ post_score_timed '{
 # ─── 3. Geo mismatch — expected: REVIEW ──────────────────────────────────────
 title "3 · Geo mismatch (billing=US, IP=RU)  →  expected REVIEW"
 post_score_timed '{
+    "user_id": "zfs-test-user",
     "transaction_id": "test-geo-003",
     "amount": 2400.00,
     "currency": "USD",
@@ -135,6 +138,7 @@ post_score_timed '{
 # ─── 4. Dubai Fraud Storm — all signals — expected: DECLINE ──────────────────
 title "4 · Dubai Fraud Storm — all signals hot  →  expected DECLINE (score 71+)"
 post_score_timed '{
+    "user_id": "zfs-test-user",
     "transaction_id": "test-storm-004",
     "amount": 9000.00,
     "currency": "USD",
@@ -151,6 +155,7 @@ post_score_timed '{
 # ─── 5. Round-number amount (card testing) — expected: REVIEW ────────────────
 title "5 · Round-number amount \$5000 — card testing pattern  →  expected REVIEW"
 post_score_timed '{
+    "user_id": "zfs-test-user",
     "transaction_id": "test-round-005",
     "amount": 5000.00,
     "currency": "USD",
@@ -166,6 +171,7 @@ post_score_timed '{
 # ─── 6. High amount — expected: REVIEW / DECLINE ─────────────────────────────
 title "6 · High amount \$8500 — over threshold  →  expected REVIEW or DECLINE"
 post_score_timed '{
+    "user_id": "zfs-test-user",
     "transaction_id": "test-high-006",
     "amount": 8500.00,
     "currency": "USD",
@@ -182,6 +188,7 @@ post_score_timed '{
 # ─── 7. Legitimate UAE luxury traveler — expected: APPROVE / REVIEW ───────────
 title "7 · Legitimate UAE luxury traveler (matching IP + history)  →  expected APPROVE or low REVIEW"
 post_score_timed '{
+    "user_id": "zfs-test-user",
     "transaction_id": "test-legit-uae-007",
     "amount": 3200.00,
     "currency": "AED",
@@ -198,6 +205,7 @@ post_score_timed '{
 # ─── 8. Saudi Arabia + disposable email + geo mismatch — expected: DECLINE ───
 title "8 · SA billing + disposable email + IP mismatch  →  expected DECLINE"
 post_score_timed '{
+    "user_id": "zfs-test-user",
     "transaction_id": "test-sa-attack-008",
     "amount": 7500.00,
     "currency": "USD",
@@ -214,6 +222,7 @@ post_score_timed '{
 # ─── 9. New user + high amount — expected: REVIEW ────────────────────────────
 title "9 · New user + high amount (no history)  →  expected REVIEW"
 post_score_timed '{
+    "user_id": "zfs-test-user",
     "transaction_id": "test-newuser-009",
     "amount": 4750.00,
     "currency": "EUR",
@@ -230,6 +239,7 @@ post_score_timed '{
 # ─── 10. Missing ip_country (gateway didn't resolve) — expected: handles gracefully ──
 title "10 · Missing ip_country — agent must not crash  →  expected valid response"
 post_score_timed '{
+    "user_id": "zfs-test-user",
     "transaction_id": "test-no-ipcountry-010",
     "amount": 620.00,
     "currency": "USD",
@@ -244,6 +254,7 @@ post_score_timed '{
 # ─── 11. Validation error — missing required field ────────────────────────────
 title "11 · Validation error — missing 'email'  →  expected HTTP 422"
 post_expect_status_timed '{
+    "user_id": "zfs-test-user",
     "amount": 500.00,
     "currency": "USD",
     "ip_address": "1.2.3.4",
@@ -255,6 +266,7 @@ post_expect_status_timed '{
 # ─── 12. Currency other than USD (AED) ───────────────────────────────────────
 title "12 · AED currency, mid-range amount  →  expected APPROVE or REVIEW"
 post_score_timed '{
+    "user_id": "zfs-test-user",
     "transaction_id": "test-aed-012",
     "amount": 1850.00,
     "currency": "AED",
