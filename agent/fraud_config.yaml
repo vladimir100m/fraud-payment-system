@@ -1,0 +1,74 @@
+# ZephyrTravel Fraud Detection Configuration
+# All weights and thresholds are centralized here — DO NOT hardcode in source files.
+# Weights sum to 130 total possible points; score is clamped to 0-100.
+
+# Action thresholds (inclusive ranges)
+thresholds:
+  approve_max: 30   # 0-30  → APPROVE
+  review_max: 70    # 31-70 → REVIEW
+                    # 71+   → DECLINE
+
+# Risk signal weights (points added to score when signal fires)
+weights:
+  disposable_email: 25      # Known temp/throwaway email domain
+  geo_mismatch: 20          # Billing country ≠ IP geolocation country
+  high_velocity_ip: 20      # Excessive transactions from same IP (carding)
+  high_velocity_email: 15   # Excessive transactions from same email
+  round_amount: 10          # Round number amounts ($1000, $5000) = card testing
+  high_amount: 15           # Amount exceeds $8,000 USD equivalent
+  new_user: 10              # Zero prior successful transactions
+  uae_saudi_luxury: 15      # UAE/SA + high amount = elevated fraud region
+  bin_mismatch: 10          # BIN issuing country ≠ billing address country
+
+# Operational limits
+limits:
+  high_amount_usd: 8000           # Threshold for "high amount" signal
+  round_amount_modulo: 100        # Amounts divisible by this are flagged
+  round_amount_min: 500           # Only flag round amounts above this value
+  velocity_window_hours_short: 24 # Short window for IP velocity (hours)
+  velocity_window_days_medium: 7  # Medium window for IP velocity (days)
+  velocity_high_ip_24h: 5         # Transactions from same IP in 24h → flag
+  velocity_high_email_7d: 10      # Transactions from same email in 7d → flag
+  history_months: 6               # Months of history to pull for enrichment
+
+# Dubai Fraud Storm — elevated-risk region configuration
+dubai_storm:
+  elevated_billing_countries:
+    - "AE"  # United Arab Emirates
+    - "SA"  # Saudi Arabia
+  min_amount_for_region_flag: 2000  # Only flag regional risk above this amount
+  spike_factor: 3.4                 # 340% spike multiplier (contextual reference)
+
+# Known disposable / temporary email domains
+disposable_domains:
+  - "mailinator.com"
+  - "guerrillamail.com"
+  - "guerrillamail.info"
+  - "guerrillamailblock.com"
+  - "throwaway.email"
+  - "tempmail.com"
+  - "temp-mail.org"
+  - "yopmail.com"
+  - "sharklasers.com"
+  - "grr.la"
+  - "spam4.me"
+  - "trashmail.com"
+  - "dispostable.com"
+  - "mailnull.com"
+  - "spamgourmet.com"
+  - "mytemp.email"
+  - "fakeinbox.com"
+  - "discard.email"
+  - "mailnesia.com"
+  - "getairmail.com"
+  - "maildrop.cc"
+  - "mailnull.com"
+  - "spamfree24.org"
+  - "spaml.de"
+  - "tempr.email"
+  - "nwytg.net"
+  - "moakt.com"
+  - "inboxbear.com"
+  - "ezztt.com"
+  - "binkmail.com"
+  - "safetymail.info"

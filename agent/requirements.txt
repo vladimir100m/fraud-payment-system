@@ -1,0 +1,26 @@
+# ZephyrTravel Fraud Agent — Python dependencies
+# Pin major versions; allow minor/patch upgrades for security fixes.
+
+# Web framework
+fastapi>=0.115.0,<0.116.0
+uvicorn[standard]>=0.30.0,<0.31.0
+
+# LangGraph & LangChain
+langgraph>=0.2.28,<0.3.0
+langchain-core>=0.3.0,<0.4.0
+langchain-google-genai>=2.0.0,<3.0.0
+
+# Database (async PostgreSQL)
+sqlalchemy[asyncio]>=2.0.35,<3.0.0
+asyncpg>=0.29.0,<0.30.0
+
+# Data validation
+pydantic>=2.9.0,<3.0.0
+pydantic-settings>=2.5.0,<3.0.0
+
+# Config & environment
+PyYAML>=6.0.2,<7.0.0
+python-dotenv>=1.0.1,<2.0.0
+
+# Type annotations backport (for TypedDict extras used by LangGraph)
+typing-extensions>=4.12.0
