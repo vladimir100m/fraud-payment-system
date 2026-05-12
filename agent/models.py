@@ -12,6 +12,11 @@ from pydantic import BaseModel, Field
 class TransactionInput(BaseModel):
     """Full transaction details submitted to the /score endpoint."""
 
+    user_id: str = Field(
+        ...,
+        min_length=1,
+        description="End-user or service account id used as the LangGraph checkpoint thread namespace",
+    )
     transaction_id: Optional[str] = Field(
         None, description="External reference ID from the upstream payment gateway"
     )
@@ -42,6 +47,7 @@ class TransactionInput(BaseModel):
     model_config = {
         "json_schema_extra": {
             "example": {
+                "user_id": "user_01HQ",
                 "transaction_id": "txn_dubai_001",
                 "amount": 7500.00,
                 "currency": "USD",
@@ -163,3 +169,28 @@ class ScoringOutput(BaseModel):
     analysis: str = Field(
         ..., description="Narrative analysis from the Gemini AI agent explaining the decision"
     )
+    workflow_status: Literal["completed", "awaiting_manual_review"] = Field(
+        default="completed",
+        description=(
+            "completed — pipeline finished; "
+            "awaiting_manual_review — medium-risk band; graph paused until POST /score/resume"
+        ),
+    )
+    checkpoint_thread_id: Optional[str] = Field(
+        None,
+        description="LangGraph checkpoint thread id when workflow_status is awaiting_manual_review",
+    )
+
+
+class ResumeManualReviewInput(BaseModel):
+    """Resume payload after a human decision on the manual review queue."""
+
+    checkpoint_thread_id: str = Field(
+        ...,
+        min_length=1,
+        description="Same id returned as checkpoint_thread_id from /score when awaiting_manual_review",
+    )
+    decision: Literal["approve", "decline"] = Field(
+        ..., description="Human decision: approve or decline the transaction"
+    )
+    notes: Optional[str] = Field(None, description="Optional analyst notes recorded in the analysis text")

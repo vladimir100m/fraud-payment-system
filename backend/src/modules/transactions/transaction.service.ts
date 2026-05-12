@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { AnalystAction, Transaction, Status, PrismaClient } from "@prisma/client";
 import Redis from "ioredis";
 import { CreateTransactionInput } from "./transaction.schema.js";
 import { TransactionRepository } from "./transaction.repository.js";
 import {
+  resumeManualReview,
   scoreTransaction,
   ScoreRequest,
 } from "../../clients/agentBrain.js";
@@ -52,7 +54,10 @@ export class TransactionService {
 
     // ── Step 2: Smart rules (AI agent) ────────────────────────────────────────
     // Only transactions that pass all hard rules reach the LangGraph pipeline.
+    const scoringRunId = randomUUID();
     const scoreRequest: ScoreRequest = {
+      user_id: input.email,
+      transaction_id: scoringRunId,
       email: input.email,
       ip_address: input.ip_address,
       amount: input.amount,
@@ -64,8 +69,9 @@ export class TransactionService {
       ip_velocity: velocity.ipCount,
     };
 
-    const { risk_score, status, reasons, analysis } =
-      await scoreTransaction(scoreRequest);
+    const scoreResult = await scoreTransaction(scoreRequest);
+    const { risk_score, status, reasons, analysis, checkpoint_thread_id } =
+      scoreResult;
 
     const transaction = await this.repository.create({
       ...input,
@@ -73,6 +79,7 @@ export class TransactionService {
       risk_score,
       reasons,
       analysis,
+      agent_checkpoint_thread_id: checkpoint_thread_id ?? null,
     });
 
     transactionEvents.emit("change", {
@@ -108,6 +115,21 @@ export class TransactionService {
       };
       err.statusCode = 409;
       throw err;
+    }
+
+    if (existing.agent_checkpoint_thread_id) {
+      try {
+        await resumeManualReview({
+          checkpoint_thread_id: existing.agent_checkpoint_thread_id,
+          decision: body.decision === "force_approve" ? "approve" : "decline",
+        });
+      } catch {
+        const wrapped = new Error(
+          "AGENT_RESUME_FAILED: could not complete LangGraph manual review on the agent",
+        ) as Error & { statusCode: number };
+        wrapped.statusCode = 502;
+        throw wrapped;
+      }
     }
 
     const next: { status: Status; action: AnalystAction } =

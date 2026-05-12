@@ -9,11 +9,15 @@ const AgentBrainResponseSchema = z.object({
   action: z.enum(["approve", "review", "decline"]).optional(),
   reasons: z.array(z.string()).optional().default([]),
   analysis: z.string().optional().default(""),
+  workflow_status: z.enum(["completed", "awaiting_manual_review"]).optional(),
+  checkpoint_thread_id: z.string().optional(),
   /** Legacy/alternate naming if callers ever normalize here */
   status: z.enum(["APPROVED", "REVIEW", "DECLINED", "PENDING"]).optional(),
 });
 
 export type ScoreRequest = {
+  user_id: string;
+  transaction_id: string;
   email: string;
   ip_address: string;
   amount: number;
@@ -30,6 +34,8 @@ export type ScoreResult = {
   status: AgentStatus;
   reasons: string[];
   analysis: string;
+  workflow_status?: "completed" | "awaiting_manual_review";
+  checkpoint_thread_id?: string;
 };
 
 const ACTION_TO_STATUS: Record<
@@ -57,6 +63,9 @@ const agentClient = axios.create({
 });
 
 function deriveStatus(parsed: z.infer<typeof AgentBrainResponseSchema>): AgentStatus {
+  if (parsed.workflow_status === "awaiting_manual_review") {
+    return "REVIEW";
+  }
   if (parsed.action) {
     return ACTION_TO_STATUS[parsed.action];
   }
@@ -97,6 +106,8 @@ export async function scoreTransaction(
       status: deriveStatus(parsed),
       reasons: parsed.reasons,
       analysis: parsed.analysis,
+      workflow_status: parsed.workflow_status,
+      checkpoint_thread_id: parsed.checkpoint_thread_id,
     };
   } catch (err) {
     const axiosErr = err as AxiosError;
@@ -106,4 +117,19 @@ export async function scoreTransaction(
     );
     return FALLBACK_RESPONSE;
   }
+}
+
+/**
+ * Completes a paused LangGraph run after an analyst decision (mirrors POST /score/resume on the agent).
+ */
+export async function resumeManualReview(payload: {
+  checkpoint_thread_id: string;
+  decision: "approve" | "decline";
+  notes?: string;
+}): Promise<void> {
+  await agentClient.post("/score/resume", {
+    checkpoint_thread_id: payload.checkpoint_thread_id,
+    decision: payload.decision,
+    notes: payload.notes,
+  });
 }

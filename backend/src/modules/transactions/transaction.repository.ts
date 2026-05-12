@@ -13,6 +13,7 @@ export interface CreateTransactionData extends CreateTransactionInput {
   risk_score: number;
   reasons: string[];
   analysis: string;
+  agent_checkpoint_thread_id?: string | null;
 }
 
 export class TransactionRepository {
@@ -32,6 +33,7 @@ export class TransactionRepository {
         risk_score: data.risk_score,
         reasons: data.reasons as Prisma.InputJsonValue,
         analysis: data.analysis,
+        agent_checkpoint_thread_id: data.agent_checkpoint_thread_id ?? null,
       },
     });
   }

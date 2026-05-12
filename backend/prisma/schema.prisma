@@ -33,6 +33,8 @@ model Transaction {
   reasons          Json     @default("[]")
   analysis         String   @default("")
   analyst_action   AnalystAction?
+  /// LangGraph Sqlite checkpoint thread id when the agent paused for medium-risk manual review
+  agent_checkpoint_thread_id String? @db.VarChar(256)
   timestamp        DateTime @default(now())
 
   @@index([email])
