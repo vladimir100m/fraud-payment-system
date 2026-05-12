@@ -1,0 +1,30 @@
+# Fullstack Fraud Project Rules
+
+## Project Structure & Context
+- **Root Directory:** Contains three primary services.
+  - `/backend`: Node.js with TypeScript (Core logic & API).
+  - `/agent`: Python with FastAPI (Fraud detection engine).
+  - `/frontend`: Next.js (Dashboard & UI).
+
+## Backend (Node.js/TS) Standards
+- Always use **Zod** for schema validation on all incoming requests and environment variables.
+- Maintain strict TypeScript types; avoid `any`.
+- Follow a modular architecture within the `/backend` folder.
+
+## Agent (Python/FastAPI) Standards
+- Always use **Pydantic** for data models and request/response bodies.
+- Use type hints for all function signatures.
+- FastAPI endpoints should be documented using standard Python docstrings.
+
+## Inter-service Communication
+- Communication between the Node.js backend and the Python Agent must use **REST** or **JSON-RPC**.
+- Ensure consistent error handling across both services so the frontend receives unified error codes.
+
+## Fraud Logic & Configuration
+- **Centralization Rule:** All fraud weights (0-100) must NOT be hardcoded. 
+- Fraud weights must be read from a shared config file (e.g., `fraud_config.yaml`) or specific environment variables that the Agent service consumes.
+- When generating new fraud detection logic, always reference the centralized config.
+
+## General Instructions
+- Prioritize security and input sanitization across all layers.
+- When writing code for one service, ensure it aligns with the schemas defined in the others.

@@ -1,0 +1,14 @@
+# Environment secrets
+.env
+
+# Node
+node_modules/
+dist/
+
+# Prisma
+backend/prisma/migrations/
+
+# OS
+.DS_Store
+
+infra/langfuse/*

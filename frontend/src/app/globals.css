@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --background: #030712;
+  --foreground: #f4fbfb;
+  --accent: #1ef0c9;
+  --accent-strong: #8b5cff;
+  --card: rgba(12, 19, 32, 0.85);
+  --border: rgba(255, 255, 255, 0.1);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: rgba(229, 240, 255, 0.68);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+*,
+*::before,
+*::after {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family:
+    var(--font-geist-sans),
+    "Inter Variable",
+    "Inter",
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  color: var(--foreground);
+  min-height: 100vh;
+  background-color: var(--background);
+  background-image:
+    radial-gradient(120% 90% at 10% -10%, rgba(30, 240, 201, 0.18), transparent),
+    radial-gradient(90% 90% at 90% -20%, rgba(139, 92, 255, 0.3), transparent),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 240px),
+    linear-gradient(#030712 0%, #040c1b 52%, #010409 100%);
+  background-repeat: no-repeat;
+}
+
+.kbd-mini {
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo,
+    monospace;
+}
+
+@keyframes ledger-flash {
+  0% {
+    box-shadow: inset 0 0 0 1px rgba(30, 240, 201, 0.35);
+    background-color: rgba(30, 240, 201, 0.12);
+  }
+
+  100% {
+    box-shadow: inset 0 0 0 0 rgba(29, 255, 255, 0);
+    background-color: transparent;
+  }
+}
+
+.txn-flash-row {
+  animation: ledger-flash 940ms cubic-bezier(0.4, 0, 0.2, 1);
+}

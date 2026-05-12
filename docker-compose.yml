@@ -1,0 +1,110 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: fraud_postgres
+    restart: unless-stopped
+    networks:
+      - payment-network
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${POSTGRES_PORT}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:latest
+    container_name: fraud_redis
+    restart: unless-stopped
+    networks:
+      - payment-network
+    ports:
+      - "${REDIS_PORT}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: fraud_backend
+    restart: unless-stopped
+    networks:
+      - payment-network
+    env_file: .env
+    ports:
+      - "${API_PORT}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      AGENT_BRAIN_URL: ${AGENT_BRAIN_URL}
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Where Next.js proxies /api-gateway (server-side rewrite). Browser never hits this hostname.
+        BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://backend:3000}
+        # Optional: absolute API origin exposed to browser (advanced). Empty = same-origin proxy.
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-}
+    container_name: fraud_frontend
+    restart: unless-stopped
+    networks:
+      - payment-network
+    env_file: .env
+    ports:
+      - "${FRONTEND_PORT:-3001}:3000"
+    depends_on:
+      - backend
+
+  agent-brain:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: fraud_agent_brain
+    restart: unless-stopped
+    networks:
+      - payment-network
+    env_file: .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
+    ports:
+      - "${AGENT_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\" || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+networks:
+  payment-network:
+    name: payment-network
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
