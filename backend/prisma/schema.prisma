@@ -1,0 +1,42 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Status {
+  PENDING
+  APPROVED
+  DECLINED
+  REVIEW
+}
+
+enum AnalystAction {
+  FORCE_APPROVED
+  CONFIRMED_FRAUD
+}
+
+model Transaction {
+  id               String   @id @default(cuid())
+  amount           Decimal  @db.Decimal(12, 2)
+  currency         String   @db.VarChar(3)
+  email            String
+  ip_address       String
+  billing_country  String   @db.VarChar(2)
+  shipping_country String   @db.VarChar(2)
+  bin_number       String   @db.VarChar(6)
+  status           Status   @default(PENDING)
+  risk_score       Int      @default(0)
+  reasons          Json     @default("[]")
+  analysis         String   @default("")
+  analyst_action   AnalystAction?
+  timestamp        DateTime @default(now())
+
+  @@index([email])
+  @@index([ip_address])
+  @@index([status])
+  @@index([timestamp])
+}
