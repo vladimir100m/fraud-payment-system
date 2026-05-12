@@ -6,43 +6,7 @@ Full-stack payment fraud detection system. A **Node.js/Fastify API** ingests tra
 
 ## Architecture
 
-```
-┌─────────────┐     POST /api/v1/transactions
-│   Frontend  │────────────────────────────────────────────────────┐
-│  (Next.js)  │                                                     ▼
-└─────────────┘                                          ┌─────────────────────┐
-                                                         │  Backend (Fastify)  │
-                                                         │                     │
-                                                         │  1. Zod validation  │
-                                                         │  2. Redis velocity  │
-                                                         │     INCR/EXPIRE     │
-                                                         │  3. Hard rules gate │
-                                                         │     ┌─ velocity?    │
-                                                         │     ├─ disposable?  │──► DECLINED (DB)
-                                                         │     └─ blacklist?   │    (agent skipped)
-                                                         │                     │
-                                                         │  4. POST /score ───►│
-                                                         └─────────────────────┘
-                                                                     │
-                                                                     ▼
-                                                    ┌────────────────────────────┐
-                                                    │   Agent Brain (FastAPI)    │
-                                                    │   LangGraph pipeline:      │
-                                                    │                            │
-                                                    │  enrich_context            │
-                                                    │    → evaluate_rules        │
-                                                    │      (Gemini structured)   │
-                                                    │    → score_transaction     │
-                                                    │      → approve / decline   │
-                                                    │      → review ──► HitL     │
-                                                    │  POST /score/resume        │
-                                                    └────────────────────────────┘
-                                                                     │
-                                                         ┌───────────┴──────────┐
-                                                         │    PostgreSQL 16      │
-                                                         │  (persistence + ctx) │
-                                                         └──────────────────────┘
-```
+![Architecture overview](doc/architecture.jpeg)
 
 ### Two-stage decision boundary
 
